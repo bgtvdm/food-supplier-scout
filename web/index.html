@@ -212,10 +212,16 @@
         <button type="button" data-mode="web" aria-pressed="false" hidden>Веб-поиск</button>
       </div>
       <form id="source-form">
-        <p id="manual-search" class="muted" hidden><a id="manual-search-link" target="_blank" rel="noopener noreferrer">Открыть товарный запрос в Яндексе</a>. Вставьте ссылку на сайт поставщика и начните фрагмент с названия товара. Добавьте опубликованные условия заказа или доставки, если они есть на этой странице.</p>
-        <label class="field">Ссылка на источник<input id="source-url" type="url" name="url" placeholder="https://…" required></label>
+        <p id="manual-search" class="muted" hidden><a id="manual-search-link" target="_blank" rel="noopener noreferrer">Открыть товарный запрос в Яндексе</a>. Найдите страницу поставщика и начните фрагмент с названия товара.</p>
+        <label class="field">Ссылка на страницу товара<input id="source-url" type="url" name="url" placeholder="https://…" required></label>
         <label class="field">Название компании<input name="name" maxlength="100"></label>
-        <label class="field">Текст со страницы<textarea name="text" rows="6" minlength="20" maxlength="40000" placeholder="Вставьте контакты, условия доставки или фрагмент описания." required></textarea></label>
+        <label class="field">Текст со страницы<textarea name="text" rows="5" minlength="20" maxlength="40000" placeholder="Вставьте описание товара и контакты поставщика, если они есть на странице." required></textarea></label>
+        <details id="regional-delivery" hidden>
+          <summary>Добавить источник по доставке в выбранный регион</summary>
+          <label class="field">Фрагмент об условиях доставки или самовывоза<textarea name="regional_delivery_text" rows="3" minlength="15" maxlength="500" aria-describedby="regional-delivery-help"></textarea></label>
+          <p class="muted" id="regional-delivery-help">Вставьте цитату, где поставщик прямо указывает доставку или самовывоз для этого региона.</p>
+          <label class="field">Ссылка на условия, если они на другой странице<input type="url" name="regional_delivery_url" placeholder="https://…"></label>
+        </details>
         <button type="submit" id="source-submit" class="button primary">Разобрать и добавить</button>
       </form>
       <form id="osm-form" hidden>

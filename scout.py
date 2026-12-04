@@ -114,6 +114,8 @@ class SourceRequest(BaseModel):
     name: str = Field(default="", max_length=100)
     category: str = "Все категории"
     region: str = "Вся РФ"
+    regional_delivery_url: HttpUrl | None = None
+    regional_delivery_text: str = Field(default="", max_length=500)
 
 
 def as_json(value) -> bytes:
@@ -140,11 +142,10 @@ def search(request: SearchRequest) -> dict:
         item.product_match == "category",
         not supplier_covers_region(item.supplier, request.region),
     ))
-    has_product_match = any(item.product_match != "category" for item in ranked)
     contactable = next((
         item.supplier.id for item in ranked
         if item.supplier.status != "Не подходит"
-        and (not has_product_match or item.product_match != "category")
+        and (not request.query.strip() or item.product_match != "category")
         and supplier_covers_region(item.supplier, request.region)
         and (item.product_match != "article" or item.supplier.delivery_terms)
         and item.tier != "Высокий риск (ЕГРЮЛ)"
@@ -256,10 +257,20 @@ def osm(request: OsmRequest) -> dict:
 
 
 def source(request: SourceRequest) -> dict:
+    delivery_excerpt = request.regional_delivery_text.strip()
+    if request.regional_delivery_url and not delivery_excerpt:
+        raise ValueError("Добавьте фрагмент страницы с условиями доставки или самовывоза.")
+    if delivery_excerpt and (request.region not in REGIONS[1:] or len(delivery_excerpt) < 15):
+        raise ValueError("Выберите город и вставьте фрагмент об условиях доставки или самовывоза (от 15 символов).")
     profile = parse_supplier_from_html_or_text(
         str(request.url), request.text.strip(), title=request.name,
-        category_hint=request.category, region_hint=request.region,
+        category_hint=request.category, region_hint="Вся РФ" if delivery_excerpt else request.region,
     )
+    if delivery_excerpt:
+        label = f"Доставка: {request.region}"
+        profile.regions_served = [request.region]
+        profile.sources[label] = str(request.regional_delivery_url or request.url)
+        profile.source_evidence[label] = delivery_excerpt
     return {"supplier": profile.model_dump()}
 
 

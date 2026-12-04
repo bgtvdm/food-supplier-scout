@@ -197,6 +197,17 @@ function facts(label, content, source = "", numeric = false) {
   return `<div><dt>${label}</dt><dd><span class="${content ? (numeric ? "mono" : "") : "unknown"}">${escapeHtml(content || unknown)}</span>${content && source ? `<br>${source}` : ""}</dd></div>`;
 }
 
+function regionalDelivery(supplier) {
+  return Object.entries(supplier.source_evidence || {}).filter(([label, excerpt]) =>
+    label.startsWith("Доставка: ") && excerpt && supplier.sources[label]);
+}
+
+function coldChainLabel(supplier) {
+  if (supplier.has_cold_chain === true) return "Есть холодовая цепь";
+  if (supplier.has_cold_chain !== false) return "";
+  return /упаковк/i.test(supplier.category) ? "Для упаковки не требуется" : "Холодовая цепь отсутствует по данным источника";
+}
+
 function sources(supplier) {
   const entries = [[supplier.contacts.source_url || supplier.contacts.website, supplier.contacts.source_name],
     ...Object.entries(supplier.sources).map(([label, url]) => [url, label])];
@@ -322,9 +333,11 @@ function renderDetail() {
       ${facts("Склад", supplier.warehouse, sourceFootprint(supplier, supplier.sources["Склад"], "Адрес склада"))}
       ${facts("Минимальный заказ", supplier.moq_text, sourceFootprint(supplier, minimumEvidence, "Минимальный заказ"), true)}
       ${facts("Доставка", supplier.delivery_terms, sourceFootprint(supplier, supplier.sources["Условия доставки"], "Условия доставки"))}
+      ${regionalDelivery(supplier).map(([label, excerpt]) =>
+        facts(escapeHtml(label), excerpt, sourceFootprint(supplier, supplier.sources[label], label))).join("")}
       ${facts("Порог бесплатной доставки", conflicts.length ? "Источники расходятся" : supplier.free_delivery_from_rub != null ? money.format(supplier.free_delivery_from_rub) : "",
         sourceFootprint(supplier, supplier.sources["Порог бесплатной доставки"], "Порог бесплатной доставки"))}
-      ${facts("Температурный режим", supplier.has_cold_chain === true ? "Есть холодовая цепь" : supplier.has_cold_chain === false && packaging ? "Для упаковки не требуется" : "")}
+      ${facts("Температурный режим", coldChainLabel(supplier))}
       ${facts("Оплата / отсрочка", supplier.payment_terms, evidence(/оплата|payment/i))}
       ${facts("НДС / УСН", item.tax_terms, evidence(/оплата|payment/i))}
       ${facts("Прайс", supplier.price_range, sourceFootprint(supplier, supplier.sources["Прайс"], "Прайс") || evidence(/прайс|прайс-лист|price/i))}
@@ -396,7 +409,7 @@ function renderComparison() {
   }).join("");
   const rows = [
     ["Приоритет и полнота", [
-      ["Приоритет контакта", (item) => item.total_score, (item) => item.total_score, "max"],
+      ["Оценка по критериям", (item) => item.total_score, (item) => item.total_score, "max"],
       ["Покрытие", coverage, (item) => item.data_coverage_pct, "max"],
       ["Роль", ({ supplier }) => supplier.supplier_type],
     ]],
@@ -405,7 +418,10 @@ function renderComparison() {
       ["География", ({ supplier }) => supplier.regions_served.join(", ") || (supplier.city === "Уточнить" ? "" : supplier.city)],
       ["Минимальный заказ", ({ supplier }) => supplier.moq_text, ({ supplier }) => comparableMinimum(supplier), "min"],
       ["Доставка и плечо", ({ supplier }) => supplier.delivery_terms],
-      ["Температурный режим", ({ supplier }) => supplier.has_cold_chain === true ? "Есть холодовая цепь" : ""],
+      ...(selected.some(({ supplier }) => regionalDelivery(supplier).length) ? [["Условия в регионе", ({ supplier }) =>
+        regionalDelivery(supplier).map(([label, excerpt]) => `<p>${escapeHtml(label)} · ${escapeHtml(excerpt)}<br>${sourceFootprint(supplier, supplier.sources[label], label)}</p>`).join(""),
+        null, null, unknown, true]] : []),
+      ["Температурный режим", ({ supplier }) => coldChainLabel(supplier)],
       ["Оплата / отсрочка", ({ supplier }) => supplier.payment_terms],
       ["НДС / УСН", (item) => item.tax_terms],
       ["Прайс", ({ supplier }) => supplier.price_range || supplier.source_evidence?.["Цена позиции"]],

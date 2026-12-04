@@ -47,6 +47,21 @@ COLD_CHAIN_RE = re.compile(
     r"рефрижератор|мультитемператур|температурн\w*\s+режим|холодов\w*\s+цеп|-18\s*°?c|\+2\s*[…\-]\s*\+6",
     re.IGNORECASE,
 )
+COLD_CHAIN_EXCLUSION_BEFORE = re.compile(r"\b(?:без|нет)\s+(?:сво\w+\s+|собственн\w+\s+)?$", re.IGNORECASE)
+COLD_CHAIN_EXCLUSION_AFTER = re.compile(
+    r"^\s+(?:нет\b|не\s+(?:осуществля\w*|предоставля\w*|доставля\w*|использу\w*|соблюда\w*|поддержива\w*|доступ\w*))",
+    re.IGNORECASE,
+)
+
+
+def _detect_cold_chain(text: str) -> Optional[bool]:
+    statements = set()
+    for sentence in re.split(r"[.!?;\n]+", text):
+        for match in COLD_CHAIN_RE.finditer(sentence):
+            suffix = re.sub(r"^\w+", "", sentence[match.end():])
+            excluded = COLD_CHAIN_EXCLUSION_BEFORE.search(sentence[:match.start()]) or COLD_CHAIN_EXCLUSION_AFTER.match(suffix)
+            statements.add(not excluded)
+    return statements.pop() if len(statements) == 1 else None
 
 
 def normalize_url(url: str) -> str:
@@ -152,7 +167,7 @@ def parse_supplier_from_html_or_text(
 
     dlv_match = DELIVERY_SENTENCE_RE.search(raw_text)
     delivery_terms = _clean_snippet(dlv_match.group(1), 150) if dlv_match else None
-    has_cold_chain = True if COLD_CHAIN_RE.search(full_blob) else None
+    has_cold_chain = _detect_cold_chain("\n".join([title, meta_desc, raw_text, extra_links_text]))
 
     pay_match = PAYMENT_SENTENCE_RE.search(raw_text)
     payment_terms = _clean_snippet(pay_match.group(1), 120) if pay_match else None

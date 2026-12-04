@@ -103,6 +103,8 @@ def filter_suppliers(
             continue
         if only_with_certs and not (_conformity_mentions(supplier) or any(item.declaration_numbers for item in (exact or supplier.catalog_items))):
             continue
+        if require_cold_chain and not packaging and not supplier.has_cold_chain:
+            continue
         if packaging:
             pasted_excerpt = supplier.summary if supplier.data_origin == "url_parser" else ""
             assortment = _normalize_text(" ".join([
@@ -116,8 +118,6 @@ def filter_suppliers(
             if category != "Все категории" and supplier.category != category and not (
                 multiple_categories and not is_packaging_category(category)
             ):
-                continue
-            if require_cold_chain and not is_packaging_category(supplier.category) and not supplier.has_cold_chain:
                 continue
             if not supplier_covers_region(supplier, region) and not (exact and supplier.supplier_type == "Производитель"):
                 continue

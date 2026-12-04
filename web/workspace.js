@@ -268,8 +268,19 @@ function addSupplier(supplier) {
   const duplicate = state.added.find((item) => item.contacts.source_url && item.contacts.source_url === supplier.contacts.source_url
     && item.inn === supplier.inn && item.name.toLowerCase() === supplier.name.toLowerCase());
   if (duplicate) {
-    setMessage("#source-status", "Этот поставщик с той же ссылкой уже добавлен.");
-    return;
+    const region = supplier.regions_served[0];
+    const label = `Доставка: ${region}`;
+    if (!supplier.source_evidence?.[label]) {
+      setMessage("#source-status", "Этот поставщик с той же ссылкой уже добавлен.");
+      return;
+    }
+    supplier = {
+      ...duplicate,
+      regions_served: [...new Set([...duplicate.regions_served, region])],
+      sources: { ...duplicate.sources, [label]: supplier.sources[label] },
+      source_evidence: { ...duplicate.source_evidence, [label]: supplier.source_evidence[label] },
+      risks: duplicate.risks.filter((risk) => risk !== `Подтвердить доставку в выбранный регион: ${region}`),
+    };
   }
   if (state.added.length >= 50 && !state.added.some(({ id }) => id === supplier.id)) {
     setMessage("#source-status", "В браузере уже сохранено 50 добавленных поставщиков.", true);
@@ -290,7 +301,9 @@ async function submitSource(form, fromMap) {
   setMessage("#source-status", fromMap ? "Запрашиваем OpenStreetMap…" : "Разбираем текст…");
   if (fromMap) $("#osm-results").replaceChildren();
   try {
-    const values = { ...Object.fromEntries(new FormData(form)), category: state.filters.category, region: state.filters.region };
+    const { category, region } = readSearchForm();
+    const values = { ...Object.fromEntries(new FormData(form)), category, region };
+    if (!values.regional_delivery_url) delete values.regional_delivery_url;
     const data = await request(fromMap ? "osm" : "source", values);
     if (!fromMap) {
       addSupplier(data.supplier);
@@ -406,6 +419,16 @@ function openSource(mode = "site") {
   if (!state.config) return;
   if (state.config.cities.includes(state.filters.region)) $("#osm-city").value = state.filters.region;
   const filters = readSearchForm();
+  const delivery = $("#regional-delivery");
+  const hasRegion = Boolean(filters.region && filters.region !== "Вся РФ");
+  if (delivery.dataset.region !== filters.region) {
+    delivery.open = false;
+    for (const field of delivery.querySelectorAll("input, textarea")) field.value = "";
+  }
+  delivery.dataset.region = filters.region;
+  delivery.querySelector("summary").textContent = `Добавить источник по доставке · ${filters.region}`;
+  delivery.hidden = !hasRegion;
+  for (const field of delivery.querySelectorAll("input, textarea")) field.disabled = !hasRegion;
   const webForm = $("#web-search-form");
   webForm.elements.query.value = filters.query;
   webForm.elements.region.value = filters.region;

@@ -410,6 +410,7 @@ dialog::backdrop { background: rgb(23 25 28 / 28%); }
 .dialog-body form div, .dialog-body form { min-width: 0; }
 .dialog-body form { display: grid; gap: 12px; }
 .dialog-body form > .button { justify-self: start; }
+#regional-delivery .field { margin-top: 8px; }
 .mode-switch { display: flex; flex-wrap: wrap; gap: 4px; padding: 0; border: 0; }
 .mode-switch :is(button, label) { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; border: 1px solid var(--border-control); padding: 4px 8px; border-radius: 6px; background: var(--bg-surface); font-size: 13px; }
 .mode-switch button[aria-pressed="true"], .mode-switch label:has(:checked) { background: var(--bg-subtle); border-color: var(--border-control-hover); }

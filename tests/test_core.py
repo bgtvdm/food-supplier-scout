@@ -7,7 +7,7 @@ import pytest
 
 from src.dadata_client import parse_dadata_response
 from src.exporter import export_csv_bytes, export_excel_bytes, export_handoff_bytes, scored_to_dataframe
-from src.models import ContactInfo, SupplierProfile
+from src.models import ContactInfo, ScoredSupplier, SupplierProfile
 from src.osm_search import parse_overpass_elements
 from src.price_comparator import compare_quotes, get_order_terms_example, get_sample_quotes_df, read_buyer_basket, read_uploaded_quote, scope_quotes
 from src.rfq import generate_rfq_message, missing_quote_questions
@@ -227,6 +227,52 @@ def test_scout_labels_a_matching_pasted_excerpt_without_assuming_regional_delive
     assert "Кофе Гватемала декаф" in candidate["supplier"]["source_evidence"]["Товар в каталоге"]
     assert candidate["supplier"]["regions_served"] == []
     assert response["first_contact"] is None
+
+
+def test_scout_retains_separate_delivery_evidence_for_the_selected_city():
+    from openpyxl import load_workbook
+    from scout import SearchRequest, SourceRequest, search, source
+
+    product_url = "https://supplier.example/catalog/mozzarella"
+    delivery_url = "https://supplier.example/shipping"
+    excerpt = "Осуществляем доставку по Казани с понедельника по пятницу."
+    pasted = source(SourceRequest.model_validate({
+        "url": product_url,
+        "name": "Поставщик сыров",
+        "text": "Сыр Моцарелла Пицца 1000 г. Заказы: sales@supplier.example",
+        "region": "Казань",
+        "regional_delivery_url": delivery_url,
+        "regional_delivery_text": excerpt,
+    }))["supplier"]
+
+    with patch("scout.get_verified_suppliers", return_value=[]), patch("scout.read_public_catalog", return_value=[]):
+        for region, selected in (("Казань", pasted["id"]), ("Екатеринбург", None)):
+            result = search(SearchRequest(query="моцарелла", region=region, added=[pasted]))
+            assert result["first_contact"] == selected
+        unrelated = search(SearchRequest(query="круассаны", region="Казань", added=[pasted]))
+        assert unrelated["first_contact"] is None
+
+    assert pasted["regions_served"] == ["Казань"]
+    assert pasted["sources"]["Доставка: Казань"] == delivery_url
+    assert pasted["source_evidence"]["Доставка: Казань"] == excerpt
+    assert pasted["contacts"]["source_url"] == product_url
+    candidate = ScoredSupplier.model_validate(result["candidates"][0])
+    exported = export_handoff_bytes([candidate], {candidate.supplier.id: ("моцарелла", "Казань")})
+    workbook = load_workbook(io.BytesIO(exported))
+    assert any(row[1:4] == ("Доставка: Казань", delivery_url, excerpt)
+               for row in workbook["Источники"].iter_rows(min_row=2, values_only=True))
+
+
+def test_pasted_negative_cold_chain_does_not_pass_the_required_filter():
+    supplier = parse_supplier_from_html_or_text(
+        "https://supplier.example/poultry", "Куриное бедро оптом. Доставка рефрижератором не осуществляется."
+    )
+    assert supplier.has_cold_chain is False
+    assert not filter_suppliers([supplier], "Все категории", "Вся РФ", "куриное бедро", True, False)
+    positive = parse_supplier_from_html_or_text(
+        "https://supplier.example/poultry", "Куриное бедро оптом, доставка рефрижератором без доплаты."
+    )
+    assert positive.has_cold_chain is True
 
 
 def test_edi_does_not_count_as_product_document_evidence():
