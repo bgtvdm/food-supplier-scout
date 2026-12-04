@@ -68,6 +68,21 @@ def test_scout_recommends_sourced_products_and_keeps_region_on_article_search():
     assert not impossible["candidates"]
 
 
+def test_scout_finds_a_known_article_inside_a_purchase_description():
+    from scout import SearchRequest, search
+
+    with patch("scout.read_public_catalog", return_value=[]):
+        for query in ("Комус С-19К", "1 000 оригинальных крышек Комус C‑19K для ресторана"):
+            result = search(SearchRequest(query=query, region="Екатеринбург"))
+            matches = {
+                item["supplier"]["id"]: [product["model"] for product in item["matched_items"]]
+                for item in result["candidates"] if item["product_match"] == "article"
+            }
+            assert matches == {key: ["С-19К"] for key in ("rf-u2b-ekb", "rf-artplast-ekb", "rf-komus-pack")}
+        excluded = search(SearchRequest(query="крышка кроме С-19К", region="Екатеринбург"))
+    assert all(item["product_match"] != "article" for item in excluded["candidates"])
+
+
 def test_regional_shipping_disagreement_surfaces_as_a_quote_question():
     supplier = next(item for item in get_verified_suppliers() if item.id == "rf-u2b-ekb")
     claims = supplier.conflicting_delivery_thresholds("Екатеринбург")
@@ -468,3 +483,41 @@ def test_rfq_and_exports():
     assert "Покрытие данных (%)" in df.columns
     assert export_csv_bytes(ranked).startswith(b"\xef\xbb\xbf")
     assert len(export_excel_bytes(ranked)) > 4500
+
+
+def test_scout_rfq_asks_each_supplier_for_a_comparable_offer():
+    from scout import RfqRequest, rfq
+
+    suppliers = {item.id: item for item in get_verified_suppliers()}
+    for supplier_id in ("rf-u2b-ekb", "rf-artplast-ekb"):
+        candidate = score_supplier(suppliers[supplier_id], query="С-19К", target_region="Екатеринбург")
+        for channel in ("Email", "Telegram / WhatsApp"):
+            message = rfq(RfqRequest(
+                candidate=candidate, query="С-19К", region="Екатеринбург", volume="1 000 шт.", channel=channel,
+            ))["message"]
+            for requirement in ("1 000 шт.", "цену за единицу", "НДС", "фасовку", "минимальную партию",
+                                "наличие", "стоимость и срок доставки", "срок действия КП", "ТР ТС 005/2011"):
+                assert requirement in message
+            assert ("порог бесплатной доставки" in message) == (supplier_id == "rf-u2b-ekb")
+
+
+def test_handoff_uses_the_same_text_matches_as_search():
+    from openpyxl import load_workbook
+    from scout import SearchRequest, search
+
+    gross = next(item for item in get_verified_suppliers() if item.id == "rf-grossfood-ekb")
+    artplast = next(item for item in get_verified_suppliers() if item.id == "rf-artplast-ekb")
+    for supplier, query, expected, unrelated in (
+        (gross, "филе куриного бедра", "Филе куриного бедра", "моцарелла"),
+        (artplast, "крышка для суши", "Крышка для суши С-19К", "без крышки"),
+    ):
+        with patch("scout.read_public_catalog", return_value=[]):
+            result = search(SearchRequest(query=query, region="Екатеринбург"))["candidates"]
+        candidate = next(item for item in result if item["supplier"]["id"] == supplier.id)
+        scored = score_supplier(supplier, query=query, target_region="Екатеринбург")
+        book = load_workbook(io.BytesIO(export_handoff_bytes([scored], {supplier.id: (query, "Екатеринбург")})))
+        position, = list(book["Позиции и условия"].values)[1:]
+        assert expected in position[3]
+        assert unrelated not in position[3]
+        if candidate["matched_items"]:
+            assert [item["name"] for item in candidate["matched_items"]] == [position[3]]

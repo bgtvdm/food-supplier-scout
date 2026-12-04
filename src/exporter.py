@@ -5,7 +5,7 @@ from typing import List
 import pandas as pd
 from src.models import ScoredSupplier
 from src.rfq import missing_quote_questions
-from src.scoring import matching_catalog_items
+from src.scoring import catalog_items_for_query, catalog_mentions_query
 
 
 def scored_to_dataframe(ranked: List[ScoredSupplier]) -> pd.DataFrame:
@@ -71,7 +71,12 @@ def export_handoff_bytes(ranked: List[ScoredSupplier], contexts: dict[str, tuple
         query, region = contexts.get(s.id, ("", ""))
         suppliers.append((s.id, s.name, s.inn, s.city, s.contacts.website, s.contacts.email, s.contacts.phone,
                           s.status, None, "Черновик для ручного переноса"))
-        products = matching_catalog_items(s, query) or s.catalog_items
+        products = catalog_items_for_query(s, query) if query else s.catalog_items
+        excerpt = s.source_evidence.get("Товар в каталоге", "")
+        excerpt_matches = not query or catalog_mentions_query(excerpt, query)
+        position = excerpt if excerpt_matches else None
+        if not position and s.data_origin == "public_catalog":
+            position = next((name for name in s.subcategories if catalog_mentions_query(name, query)), None)
         if products:
             for product in products:
                 codes = " · ".join(filter(None, (product.manufacturer_code, product.seller_code)))
@@ -81,13 +86,15 @@ def export_handoff_bytes(ranked: List[ScoredSupplier], contexts: dict[str, tuple
                                product.pack_qty, product.minimum_qty, product.manufacturer))
                 evidence.append((s.id, product.name, product.url, None, s.verified_date, None, s.data_origin))
         else:
-            offers.append((s.id, query, region, s.source_evidence.get("Товар в каталоге"), s.moq_text,
-                           s.source_evidence.get("Цена позиции") or s.price_range, s.delivery_terms,
+            price = (s.source_evidence.get("Цена позиции") or s.price_range) if position or not query else None
+            offers.append((s.id, query, region, position or None, s.moq_text, price, s.delivery_terms,
                            None, None, None, None, None, None, None, None))
         sources = dict(s.sources)
         if s.contacts.source_url:
             sources.setdefault("Контакты", s.contacts.source_url)
         for field, url in sources.items():
+            if field in {"Товар в каталоге", "Цена позиции"} and not (excerpt_matches or position):
+                continue
             evidence.append((s.id, field, url, s.source_evidence.get(field), s.verified_date,
                              "Устарел" if s.source_stale else None, s.data_origin))
         for claim in s.conflicting_delivery_thresholds():

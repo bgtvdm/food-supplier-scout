@@ -155,6 +155,26 @@ function updateRecipient() {
   $("#rfq-recipient").textContent = `Контакт для запроса: ${recipient || unknown}`;
 }
 
+function updateRfqPackHint() {
+  const hint = $("#rfq-pack-hint");
+  const products = state.rfq?.matched_items ?? [];
+  const item = products.length === 1 ? products[0] : null;
+  const volume = $("#rfq-form").elements.volume.value;
+  const count = /^\s*(\d[\d\s]*)\s*(?:шт\.?)?\s*$/iu.exec(volume);
+  const quantity = count ? Number(count[1].replace(/\s/g, "")) : 0;
+  hint.hidden = true;
+  if (!item?.pack_qty || !Number.isSafeInteger(quantity) || quantity <= 0) return;
+
+  const packs = Math.ceil(Math.max(quantity, item.minimum_qty ?? 0) / item.pack_qty);
+  const rounded = packs * item.pack_qty;
+  if (!Number.isSafeInteger(rounded)) return;
+  const format = new Intl.NumberFormat("ru-RU");
+  const extra = rounded - quantity;
+  hint.textContent = `Фасовка из карточки: ${format.format(packs)} уп. × ${format.format(item.pack_qty)} шт. = ${format.format(rounded)} шт.`
+    + (extra ? ` На ${format.format(extra)} шт. больше запрошенного.` : "");
+  hint.hidden = false;
+}
+
 const rfqBriefFields = ["volume", "required_specs", "preferred_specs", "delivery_by"];
 
 function rfqBriefKey(context) {
@@ -174,6 +194,7 @@ async function openRfq(id) {
   $("#rfq-message").value = "";
   $("#rfq-mark").disabled = state.rfq.supplier.status === "Отправлен запрос КП";
   updateRecipient();
+  updateRfqPackHint();
   setMessage("#rfq-status");
   $("#rfq-dialog").showModal();
   await draftRfq();
@@ -615,6 +636,7 @@ $("#rfq-form").addEventListener("change", (event) => {
     draftRfq();
   }
 });
+$("#rfq-form").elements.volume.addEventListener("input", updateRfqPackHint);
 $("#rfq-form").addEventListener("input", (event) => {
   if (event.target.name === "channel") return;
   state.rfqRun += 1;

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from src.models import ScoredSupplier
-from src.scoring import get_expected_compliance, is_packaging_category, needs_mercury_or_cold_chain
+from src.scoring import catalog_items_for_query, get_expected_compliance, is_packaging_category, needs_mercury_or_cold_chain
 
 
 def missing_quote_questions(scored: ScoredSupplier) -> list[str]:
@@ -44,7 +44,23 @@ def draft_missing_quote(
     brief_reference: str = "",
 ) -> str:
     product = product_query.strip() or scored.supplier.category.lower()
-    questions = missing_quote_questions(scored)
+    supplier = scored.supplier
+    documents = ", ".join(get_expected_compliance(supplier))
+    questions = [
+        "Подтвердите наличие и ближайшую дату отгрузки. Укажите фасовку, кратность и минимальную партию",
+        "Укажите цену за единицу, НДС и срок действия КП",
+        f"Укажите стоимость и срок доставки в выбранный регион ({target_region})",
+        f"Приложите действующие документы для выбранной позиции ({documents})",
+    ]
+    for item in catalog_items_for_query(supplier, product_query):
+        if item.seller_code and not item.manufacturer_code:
+            questions.append(f"Подтвердите артикул производителя для позиции продавца {item.seller_code}")
+    if supplier.conflicting_delivery_thresholds(target_region):
+        questions.append("Подтвердите действующий порог бесплатной доставки: на сайте указаны разные условия")
+    if not supplier.payment_terms:
+        questions.append("Укажите условия оплаты и возможность отсрочки")
+    if needs_mercury_or_cold_chain(supplier.category, supplier.subcategories):
+        questions.append("Подтвердите температурный режим при доставке")
     specs = [
         f"{label}: {value.strip()}"
         for label, value in (
@@ -55,19 +71,19 @@ def draft_missing_quote(
     ]
     brief = "\n".join(specs) + "\n" if specs else ""
     if specs:
-        questions.append("Цена за единицу, НДС, доставка и срок действия КП по этой спецификации. Укажите отклонения и аналоги отдельной строкой")
+        questions.append("Укажите отклонения и аналоги отдельной строкой")
     if channel == "Telegram / WhatsApp":
-        topics = ", ".join(question[0].lower() + question[1:] for question in questions)
+        topics = "\n".join(f"• {question}." for question in questions)
         return (
             f"Здравствуйте, {scored.supplier.name}!\n"
             f"Ищем поставщика по запросу «{product}» в регионе {target_region}.\n"
-            f"План закупок: {volume}.\n{brief}Подскажите, пожалуйста: {topics}.\n{buyer}"
+            f"План закупок: {volume.rstrip('.')}.\n{brief}Подскажите, пожалуйста:\n{topics}\n{buyer}"
         )
     topics = "\n".join(f"{index}. {question}." for index, question in enumerate(questions, start=1))
     return (
         f"Тема: Запрос КП · {product} · {target_region}\n\n"
         f"Здравствуйте, {scored.supplier.name}!\n\n"
-        f"Нужна поставка по запросу «{product}» в регионе {target_region}. План закупок: {volume}.\n{brief}\n"
+        f"Нужна поставка по запросу «{product}» в регионе {target_region}. План закупок: {volume.rstrip('.')}.\n{brief}\n"
         f"Подскажите, пожалуйста:\n{topics}\n\nС уважением,\n{buyer}"
     )
 

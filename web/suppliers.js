@@ -107,7 +107,7 @@ function renderResults(resetScroll = false) {
     $("#catalog-source-open").textContent = hasCategoryLeads && !hasProductMatches
       ? "Найти точную позицию вне каталога" : "Добавить источник";
   }
-  const summary = `${state.filters.by_article ? "Точный артикул" : "В каталоге"}: ${items.length}${region ? ` · ${region}` : ""}`;
+  const summary = `${state.filters.by_article ? "Точный артикул или модель" : "В каталоге"}: ${items.length}${region ? ` · ${region}` : ""}`;
   if (!items.some(({ supplier }) => supplier.id === state.active)) state.active = items[0]?.supplier.id ?? null;
   $("#result-count").textContent = summary;
   $("#results-table-shell").hidden = !items.length;
@@ -213,9 +213,9 @@ function contactRows(supplier) {
   </div>`).join("");
 }
 
-function sourcedProducts(item) {
+function sourcedProducts(item, includeExamples = true) {
   const { supplier } = item;
-  const products = item.matched_items?.length ? item.matched_items : supplier.catalog_items || [];
+  const products = item.matched_items?.length ? item.matched_items : includeExamples ? supplier.catalog_items || [] : [];
   return products.map((product) => {
     const price = product.kopecks_per_piece ? `${money.format(product.kopecks_per_piece / 100)}/шт` :
       product.private_price ? "Цена в кабинете производителя" : "Цена не подтверждена";
@@ -273,7 +273,11 @@ function renderDetail() {
   const conflicts = item.delivery_conflicts ?? [];
   const declarations = (supplier.catalog_items || []).filter((product) => product.declaration_numbers?.length);
   const pastedMatch = supplier.data_origin === "url_parser" && item.product_match === "catalog";
-  const fit = item.product_match === "article" ? "Точный артикул" : item.product_match === "catalog"
+  const manufacturerCode = item.matched_items?.some((part) => part.manufacturer_code);
+  const sellerCode = item.matched_items?.some((part) => part.seller_code);
+  const articleFit = manufacturerCode ? "Артикул производителя указан в источнике"
+    : sellerCode ? "Совпадение по модели, указан код продавца" : "Совпадение по модели";
+  const fit = item.product_match === "article" ? articleFit : item.product_match === "catalog"
     ? (pastedMatch ? "Товар упомянут в добавленном тексте" : "Есть позиции в источнике") : "Совпадение по категории";
   const caution = (supplier.source_stale && "Сведения с предыдущей проверки. Уточните условия у поставщика.")
     || supplier.risks[0] || (item.missing_fields.length
@@ -397,7 +401,7 @@ function renderComparison() {
       ["Роль", ({ supplier }) => supplier.supplier_type],
     ]],
     ["Коммерция и логистика", [
-      ["Позиция в источнике", ({ supplier }) => supplier.source_evidence?.["Товар в каталоге"]],
+      ["Позиция в источнике", (item) => item.matched_items?.length ? "" : item.supplier.source_evidence?.["Товар в каталоге"]],
       ["География", ({ supplier }) => supplier.regions_served.join(", ") || (supplier.city === "Уточнить" ? "" : supplier.city)],
       ["Минимальный заказ", ({ supplier }) => supplier.moq_text, ({ supplier }) => comparableMinimum(supplier), "min"],
       ["Доставка и плечо", ({ supplier }) => supplier.delivery_terms],
@@ -406,7 +410,7 @@ function renderComparison() {
       ["НДС / УСН", (item) => item.tax_terms],
       ["Прайс", ({ supplier }) => supplier.price_range || supplier.source_evidence?.["Цена позиции"]],
       ["Артикулы и цены", (item) => {
-        const products = sourcedProducts(item);
+        const products = sourcedProducts(item, !state.selected.get(item.supplier.id)?.context?.query);
         return products ? `<ul class="catalog-products">${products}</ul>` : "";
       }, null, null, unknown, true],
     ]],

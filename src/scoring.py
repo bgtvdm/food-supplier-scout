@@ -14,14 +14,23 @@ def is_packaging_category(category: str) -> bool:
     return "упаковк" in c or "тара" in c or "посуд" in c
 
 
-def matching_catalog_items(supplier: SupplierProfile, query: str) -> List[CatalogItem]:
+def matching_catalog_items(supplier: SupplierProfile, query: str, *, in_text: bool = False) -> List[CatalogItem]:
     def key(value: str) -> str:
         return re.sub(r"[\s\-‐‑–—]+", "", value.casefold()).translate(str.maketrans("ck", "ск"))
 
     requested = key(query)
-    return [item for item in supplier.catalog_items if requested and requested in {
-        key(item.model), key(item.manufacturer_code), key(item.seller_code),
-    }]
+    identifiers = {requested} if requested else set()
+    if in_text:
+        words = re.findall(r"\w+(?:[-‐‑–—/]\w+)*", query.casefold())
+        for index, word in enumerate(words):
+            identifier = key(word)
+            if index and words[index - 1] in {"не", "без", "кроме"}:
+                continue
+            if len(identifier) >= (5 if identifier.isdecimal() else 4) and any(char.isdecimal() for char in identifier):
+                identifiers.add(identifier)
+    return [item for item in supplier.catalog_items if identifiers.intersection(
+        key(code) for code in (item.model, item.manufacturer_code, item.seller_code) if code
+    )]
 
 
 def catalog_mentions_query(text: str, query: str) -> bool:
@@ -34,6 +43,12 @@ def catalog_mentions_query(text: str, query: str) -> bool:
              for word in re.findall(r"\w+", query)
              if len(word) >= 3 and word not in {"для", "оптом", "упаковка"}]
     return bool(words) and all(word in text for word in words)
+
+
+def catalog_items_for_query(supplier: SupplierProfile, query: str) -> List[CatalogItem]:
+    return matching_catalog_items(supplier, query, in_text=True) or [
+        item for item in supplier.catalog_items if catalog_mentions_query(item.name, query)
+    ]
 
 
 def _matches_packaging_size(query: str, assortment: str) -> bool:
@@ -79,7 +94,7 @@ def filter_suppliers(
     region = _normalize_text(region)
 
     for supplier in suppliers:
-        exact = matching_catalog_items(supplier, query)
+        exact = matching_catalog_items(supplier, query, in_text=not by_article)
         if by_article and not exact:
             continue
         added = supplier.data_origin in ("url_parser", "osm_map", "live_ai")
@@ -104,7 +119,7 @@ def filter_suppliers(
                 continue
             if require_cold_chain and not is_packaging_category(supplier.category) and not supplier.has_cold_chain:
                 continue
-            if not supplier_covers_region(supplier, region) and not (by_article and supplier.supplier_type == "Производитель"):
+            if not supplier_covers_region(supplier, region) and not (exact and supplier.supplier_type == "Производитель"):
                 continue
             description = _normalize_text(" ".join([
                 supplier.name, supplier.category, *supplier.subcategories, supplier.summary, supplier.delivery_terms or "",
@@ -421,7 +436,7 @@ def score_supplier(
         breakdown=breakdown,
         contact_weights={label: round(100 * weight / active_weight_sum, 1)
                          for label, (value, weight) in raw_scores.items() if value is not None and active_weight_sum},
-        product_match="article" if matching_catalog_items(supplier, query) else (
+        product_match="article" if matching_catalog_items(supplier, query, in_text=True) else (
             "catalog" if any(catalog_mentions_query(text, query) for text in product_evidence) else "category"
         ),
         missing_fields=missing,

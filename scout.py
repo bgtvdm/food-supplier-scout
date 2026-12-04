@@ -24,7 +24,7 @@ from src.price_comparator import (
 )
 from src.public_catalog import catalog_path, read_public_catalog
 from src.rfq import draft_missing_quote, missing_quote_questions
-from src.scoring import catalog_mentions_query, filter_suppliers, matching_catalog_items, rank_suppliers, supplier_covers_region
+from src.scoring import catalog_items_for_query, filter_suppliers, rank_suppliers, supplier_covers_region
 from src.search_agent import search_web_leads
 from src.seed_suppliers import CATEGORIES, REGIONS, get_verified_suppliers
 from src.url_parser import parse_supplier_from_html_or_text
@@ -146,15 +146,14 @@ def search(request: SearchRequest) -> dict:
         if item.supplier.status != "Не подходит"
         and (not has_product_match or item.product_match != "category")
         and supplier_covers_region(item.supplier, request.region)
-        and (not request.by_article or item.supplier.delivery_terms)
+        and (item.product_match != "article" or item.supplier.delivery_terms)
         and item.tier != "Высокий риск (ЕГРЮЛ)"
         and (item.supplier.contacts.phone or item.supplier.contacts.email or item.supplier.contacts.website)
     ), None)
     return {
         "candidates": [
             {**item.model_dump(), "quote_questions": missing_quote_questions(item), "tax_terms": item.supplier.tax_terms,
-             "matched_items": [product.model_dump() for product in (matching_catalog_items(item.supplier, request.query)
-                 or [product for product in item.supplier.catalog_items if catalog_mentions_query(product.name, request.query)])],
+             "matched_items": [product.model_dump() for product in catalog_items_for_query(item.supplier, request.query)],
              "delivery_conflicts": [source.model_dump() for source in item.supplier.conflicting_delivery_thresholds(
                  "" if request.region == "Вся РФ" else request.region)]}
             for item in ranked
@@ -214,7 +213,7 @@ def quote(request: QuoteRequest) -> dict:
 def rfq(request: RfqRequest) -> dict:
     return {"message": draft_missing_quote(
         request.candidate, request.query, request.region,
-        request.volume or "тестовая партия с последующими регулярными поставками",
+        request.volume or "объём уточняется",
         request.channel, request.buyer or "Команда закупок",
         required_specs=request.required_specs, preferred_specs=request.preferred_specs,
         delivery_by=request.delivery_by.strftime("%d.%m.%Y") if request.delivery_by else "",

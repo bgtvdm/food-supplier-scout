@@ -317,6 +317,7 @@ def get_verified_suppliers() -> List[SupplierProfile]:
             city="Екатеринбург", regions_served=["Екатеринбург"], warehouse="ул. Краснодарская, 13",
             category="Упаковка для доставки еды", subcategories=["упаковка для суши", "контейнеры для суши"],
             supplier_type="Дистрибьютор",
+            summary="У крышки С-19К указан код продавца ПОС54448: Комус, ПЭТ, внешний размер 188 × 133 × 29 мм, 420 шт. Код производителя 1643955 нужно подтвердить в КП.",
             contacts=ContactInfo(phone="8 800 770-09-29", email="artplast@artplast.ru", website="https://ekb.artplast.ru/",
                                  source_url="https://ekb.artplast.ru/kontakty/", source_name="Офис и склад Артпласт"),
             delivery_terms="Доставка по Екатеринбургу указана в каталоге. Стоимость и доступность зависят от заказа и адреса.",

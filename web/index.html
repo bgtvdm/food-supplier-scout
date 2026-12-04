@@ -77,7 +77,7 @@
           </div>
           <div class="results-toolbar">
             <p id="result-count" role="status">Загружаем каталог…</p>
-            <label class="check"><input type="checkbox" name="by_article" id="by-article" form="search-form"> Точный артикул</label>
+            <label class="check"><input type="checkbox" name="by_article" id="by-article" form="search-form"> Точный артикул или модель</label>
             <label class="sr-only" for="sort">Сортировка выдачи</label>
             <select id="sort">
               <option value="score">По приоритету контакта</option>
@@ -247,8 +247,9 @@
         <p id="rfq-recipient"></p>
         <div class="rfq-fields">
           <label class="field">Подпись<input name="buyer" value="Команда закупок" maxlength="100"></label>
-          <label class="field">План закупок<input name="volume" maxlength="300" placeholder="Например, тестовая партия 40 кг"></label>
+          <label class="field">Объём или план закупки<input name="volume" maxlength="300" placeholder="Например, 1 000 шт."></label>
         </div>
+        <p id="rfq-pack-hint" class="detail-summary muted" aria-live="polite" hidden></p>
         <details id="rfq-brief">
           <summary>Спецификация для поставщиков этого запроса</summary>
           <label class="field">Обязательные требования<textarea name="required_specs" rows="2" maxlength="700" placeholder="Например, сыр без заменителя молочного жира"></textarea></label>
