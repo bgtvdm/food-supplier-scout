@@ -401,6 +401,11 @@ def score_supplier(
         else "Базовый профиль собран, рекомендуется запросить КП."
     )
 
+    if supplier.data_origin == "url_parser" and supplier.contacts.source_url and catalog_mentions_query(supplier.summary, query):
+        supplier = supplier.model_copy(update={
+            "source_evidence": {**supplier.source_evidence, "Товар в каталоге": supplier.summary},
+            "sources": {**supplier.sources, "Товар в каталоге": supplier.contacts.source_url},
+        })
     product_evidence = [supplier.source_evidence.get("Товар в каталоге", ""), *(part.name for part in supplier.catalog_items)]
     if supplier.data_origin == "public_catalog":
         product_evidence.extend(supplier.subcategories)

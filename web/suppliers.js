@@ -103,6 +103,10 @@ function renderResults(resetScroll = false) {
   $("#category-controls").hidden = !hasCategoryLeads;
   $("#category-toggle").hidden = !hasProductMatches;
   $("#category-only").hidden = hasProductMatches;
+  if (!state.config.web_search) {
+    $("#catalog-source-open").textContent = hasCategoryLeads && !hasProductMatches
+      ? "Найти точную позицию вне каталога" : "Добавить источник";
+  }
   const summary = `${state.filters.by_article ? "Точный артикул" : "В каталоге"}: ${items.length}${region ? ` · ${region}` : ""}`;
   if (!items.some(({ supplier }) => supplier.id === state.active)) state.active = items[0]?.supplier.id ?? null;
   $("#result-count").textContent = summary;
@@ -268,7 +272,9 @@ function renderDetail() {
   const parts = kitParts(supplier);
   const conflicts = item.delivery_conflicts ?? [];
   const declarations = (supplier.catalog_items || []).filter((product) => product.declaration_numbers?.length);
-  const fit = item.product_match === "article" ? "Точный артикул" : item.product_match === "catalog" ? "Есть позиции в источнике" : "Совпадение по категории";
+  const pastedMatch = supplier.data_origin === "url_parser" && item.product_match === "catalog";
+  const fit = item.product_match === "article" ? "Точный артикул" : item.product_match === "catalog"
+    ? (pastedMatch ? "Товар упомянут в добавленном тексте" : "Есть позиции в источнике") : "Совпадение по категории";
   const caution = (supplier.source_stale && "Сведения с предыдущей проверки. Уточните условия у поставщика.")
     || supplier.risks[0] || (item.missing_fields.length
     ? `Уточнить: ${item.missing_fields.slice(0, 2).join(", ")}` : "Проверьте актуальность условий для нужных позиций.");
@@ -303,8 +309,8 @@ function renderDetail() {
       </dl>
       <p class="detail-summary muted">${escapeHtml(caution)}</p>
     </div>
-    ${productEvidence ? `<section class="detail-block"><h2>${item.product_match === "catalog" ? "Товар в каталоге" : "Пример из ассортимента"}</h2><dl class="detail-facts">
-      ${facts("Позиция", productEvidence, sourceFootprint(supplier, productSource, "Товар в каталоге"))}
+    ${productEvidence ? `<section class="detail-block"><h2>${pastedMatch ? "Фрагмент страницы поставщика" : item.product_match === "catalog" ? "Товар в каталоге" : "Пример из ассортимента"}</h2><dl class="detail-facts">
+      ${facts("Позиция", productEvidence, sourceFootprint(supplier, productSource, pastedMatch ? "Открыть исходную страницу" : "Товар в каталоге"))}
       ${productPrice ? facts("Ориентир из витрины", productPrice, sourceFootprint(supplier, productSource, "Цена позиции")) : ""}
     </dl></section>` : ""}
     <section class="detail-block"><h2>Коммерческие условия и логистика</h2><dl class="detail-facts">
@@ -391,7 +397,7 @@ function renderComparison() {
       ["Роль", ({ supplier }) => supplier.supplier_type],
     ]],
     ["Коммерция и логистика", [
-      ["Позиция из каталога", ({ supplier }) => supplier.source_evidence?.["Товар в каталоге"]],
+      ["Позиция в источнике", ({ supplier }) => supplier.source_evidence?.["Товар в каталоге"]],
       ["География", ({ supplier }) => supplier.regions_served.join(", ") || (supplier.city === "Уточнить" ? "" : supplier.city)],
       ["Минимальный заказ", ({ supplier }) => supplier.moq_text, ({ supplier }) => comparableMinimum(supplier), "min"],
       ["Доставка и плечо", ({ supplier }) => supplier.delivery_terms],

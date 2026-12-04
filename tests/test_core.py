@@ -193,6 +193,27 @@ def test_pasted_product_evidence_keeps_the_packaging_size_filter():
     assert filter_suppliers([candidate], category, "Екатеринбург", "коробка для пиццы 330 мм", False, False) == []
 
 
+def test_scout_labels_a_matching_pasted_excerpt_without_assuming_regional_delivery():
+    from scout import SearchRequest, SourceRequest, search, source
+
+    url = "https://supplier.example/coffee"
+    pasted = source(SourceRequest(
+        url=url, name="Обжарщик",
+        text="Кофе Гватемала декаф, фильтр. Доставка транспортной компанией. sales@supplier.example",
+        region="Санкт-Петербург и ЛО",
+    ))
+    with patch("scout.read_public_catalog", return_value=[]):
+        response = search(SearchRequest(query="декаф", region="Санкт-Петербург и ЛО", added=[pasted["supplier"]]))
+
+    candidate, = response["candidates"]
+    assert candidate["product_match"] == "catalog"
+    assert candidate["supplier"]["contacts"]["source_url"] == url
+    assert candidate["supplier"]["sources"]["Товар в каталоге"] == url
+    assert "Кофе Гватемала декаф" in candidate["supplier"]["source_evidence"]["Товар в каталоге"]
+    assert candidate["supplier"]["regions_served"] == []
+    assert response["first_contact"] is None
+
+
 def test_edi_does_not_count_as_product_document_evidence():
     supplier = parse_supplier_from_html_or_text(
         "https://supplier.example/", "Поставки упаковки для еды. Работаем через ЭДО и выставляем УПД."

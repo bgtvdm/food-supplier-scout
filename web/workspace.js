@@ -20,6 +20,7 @@ const presets = {
   poultry: ["филе куриного бедра", "Мясо, сыры и молочная группа", "Екатеринбург"],
   coffee: ["кофе", "Кофе, чай и напитки", "Екатеринбург"],
 };
+const presetFilters = new Set();
 
 function readLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
@@ -137,6 +138,9 @@ function setPreset(name, runSearch = true) {
   $("#category").value = category;
   $("#region").value = region;
   $("#by-article").checked = byArticle;
+  presetFilters.clear();
+  if (name) presetFilters.add("category");
+  if (byArticle) presetFilters.add("by_article");
   for (const button of $$("[data-preset]")) button.setAttribute("aria-pressed", String(button.dataset.preset === name));
   if (runSearch) {
     state.active = null;
@@ -532,9 +536,21 @@ document.addEventListener("submit", async (event) => {
 });
 
 $("#search-form").addEventListener("input", (event) => {
-  if (["query", "category", "region"].includes(event.target.name)) {
+  const { name } = event.target;
+  if (name === "query") {
+    if (presetFilters.has("category")) $("#category").value = state.config.categories[0];
+    if (presetFilters.has("by_article")) $("#by-article").checked = false;
+    presetFilters.clear();
+  } else if (name === "category") {
+    presetFilters.delete("category");
+  }
+  if (["query", "category", "region"].includes(name)) {
     for (const button of $$("[data-preset]")) button.setAttribute("aria-pressed", "false");
   } else updateFilterCount();
+});
+$("#by-article").addEventListener("input", () => {
+  presetFilters.delete("by_article");
+  for (const button of $$("[data-preset]")) button.setAttribute("aria-pressed", "false");
 });
 $("#sort").addEventListener("change", () => renderResults(true));
 $("#include-category").addEventListener("change", () => renderResults(true));
