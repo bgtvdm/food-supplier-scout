@@ -1,0 +1,12 @@
+[Unit]
+Description=Food Supplier Scout web workspace
+
+[Service]
+WorkingDirectory=%h/projects/food-supplier-scout
+ExecStart=%h/projects/food-supplier-scout/.venv/bin/python scout.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=default.target

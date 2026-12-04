@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#FFFFFF">
+  <title>Food Supplier Scout — поставщики HoReCa</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts/plex.css">
+  <link rel="stylesheet" href="/workspace.css?v=neutral">
+  <script src="/suppliers.js" defer></script>
+  <script src="/quotes.js" defer></script>
+  <script src="/workspace.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">К содержанию</a>
+  <header class="topbar">
+    <a class="brand" href="#search">
+      <img src="/mark.svg" width="24" height="24" alt="">
+      <span>Food Supplier Scout</span>
+    </a>
+    <nav class="navigation" aria-label="Разделы">
+      <button type="button" data-view="search" aria-current="page">Подбор</button>
+      <button type="button" data-view="compare">Сравнение <span id="nav-count" class="nav-count">0</span></button>
+      <button type="button" data-view="quotes">Анализ прайсов</button>
+    </nav>
+    <div class="top-actions">
+      <button type="button" id="workspace-menu-toggle" class="button icon-button" popovertarget="workspace-menu" aria-label="Действия"><span aria-hidden="true">···</span></button>
+      <div id="workspace-menu" class="top-action-items">
+        <button type="button" data-open="pipeline-dialog" class="text-button">Как работает Scout</button>
+        <button type="button" id="source-open" class="button"><span aria-hidden="true">＋</span> Поставщик</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="workspace" tabindex="-1">
+    <section id="search-view" class="view" aria-labelledby="search-title">
+      <h1 id="search-title" class="sr-only">Подбор поставщиков</h1>
+      <form id="search-form" class="toolbar search-toolbar">
+        <label class="sr-only" for="query">Товар или поставщик</label>
+        <div class="search-input">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="query" name="query" type="search" maxlength="200" placeholder="Товар или поставщик" value="моцарелла">
+        </div>
+        <label class="sr-only" for="category">Категория</label>
+        <select id="category" name="category"></select>
+        <label class="sr-only" for="region">Город или регион</label>
+        <select id="region" name="region"></select>
+        <button type="submit" id="search-submit" class="button primary">Найти</button>
+        <button type="button" class="button" id="criteria-toggle" popovertarget="criteria"><span class="filter-icon" aria-hidden="true">≡</span> Фильтры <span class="count-badge" id="filter-count" hidden></span></button>
+        <div class="popover criteria" id="criteria" popover>
+          <h2>Фильтры и критерии оценки</h2>
+          <label class="field">Роль поставщика<select id="supplier-role" name="role"><option value="">Любая</option></select></label>
+          <label class="field">Статус<select id="status-filter" name="status"><option value="">Любой</option></select></label>
+          <label class="field">Документ<select id="document-filter" name="document"><option value="">Любой</option></select></label>
+          <label class="field">НДС<select name="tax"><option value="">Любой</option><option>С НДС</option><option>Без НДС</option><option>Нет данных</option></select></label>
+          <label class="field">Желаемый минимальный заказ, ₽<input id="max-moq" name="max_moq" type="number" min="0" max="500000" step="500" value="20000"><small>0 — без ограничения при оценке</small></label>
+          <label class="check"><input type="checkbox" name="known_moq"> Известен минимальный заказ</label>
+          <label class="check"><input type="checkbox" name="require_certs" checked> Учитывать документы в оценке</label>
+          <label class="check"><input type="checkbox" name="require_cold_chain"> Нужна холодовая цепь для продуктов</label>
+          <label class="check"><input type="checkbox" name="only_with_certs"> Есть сведения о декларациях или сертификатах</label>
+          <button type="submit" class="button primary">Применить</button>
+        </div>
+      </form>
+      <p id="search-error" class="message error" role="alert" hidden></p>
+      <div class="results-layout">
+        <section class="results" aria-labelledby="results-title">
+          <h2 id="results-title" class="sr-only">Выдача</h2>
+          <div class="presets" aria-label="Примеры запроса">
+            <button type="button" data-preset="komusSku">С-19К · Екб</button>
+            <button type="button" data-preset="pizza">Моцарелла · Екб</button>
+            <button type="button" data-preset="sushi">Суши и WOK · Москва</button>
+            <button type="button" data-preset="pack">Упаковка для суши · Екб</button>
+            <button type="button" data-preset="pizzaBox">Коробки для пиццы 300 мм · Екб</button>
+            <button type="button" data-preset="poultry">Куриное бедро · Екб</button>
+            <button type="button" data-preset="coffee">Кофе · Екб</button>
+          </div>
+          <div class="results-toolbar">
+            <p id="result-count" role="status">Загружаем каталог…</p>
+            <label class="check"><input type="checkbox" name="by_article" id="by-article" form="search-form"> Точный артикул</label>
+            <label class="sr-only" for="sort">Сортировка выдачи</label>
+            <select id="sort">
+              <option value="score">По приоритету контакта</option>
+              <option value="coverage">По заполненности</option>
+              <option value="minimum">По мин. заказу</option>
+            </select>
+          </div>
+          <div class="catalog-actions" id="category-controls" hidden>
+            <label class="check" id="category-toggle"><input type="checkbox" id="include-category"> Показать поставщиков без подтверждения товара</label>
+            <p class="muted" id="category-only" hidden>Есть поставщики по категории. Подтвердите товар на их сайтах или добавьте источник с нужной позицией.</p>
+          </div>
+          <div class="selection-bar" id="selection-bar" hidden>
+            <span id="selection-count"></span>
+            <button type="button" id="compare-shortcut" class="button small primary" disabled>Сравнить</button>
+            <button type="button" id="clear-selection" class="text-button">Сбросить</button>
+          </div>
+          <div class="table-shell" id="results-table-shell" hidden>
+            <table class="supplier-table">
+              <thead><tr>
+                <th scope="col" class="select-column"><span class="sr-only">В сравнение</span></th>
+                <th scope="col">Поставщик</th>
+                <th scope="col" class="place-column">Доставка</th>
+                <th scope="col" class="minimum-column">Мин. заказ</th>
+                <th scope="col" class="coverage-column">Полнота</th>
+                <th scope="col" class="score-column">Приоритет контакта</th>
+              </tr></thead>
+              <tbody id="supplier-rows"></tbody>
+            </table>
+          </div>
+          <div id="empty-results" class="empty" hidden>
+            <h2>Поставщики не найдены</h2>
+            <p id="empty-context"></p>
+            <div class="button-row">
+              <button id="empty-source-open" class="button primary" type="button">Искать за пределами каталога</button>
+              <button id="reset-search" class="button" type="button">Сбросить фильтры</button>
+            </div>
+          </div>
+          <div class="catalog-actions"><button id="catalog-source-open" class="text-button" type="button">Добавить источник</button></div>
+        </section>
+        <div id="detail-pane" class="detail-pane">
+          <article id="supplier-detail" class="supplier-detail" aria-labelledby="detail-title"></article>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare-view" class="view" aria-labelledby="compare-title" hidden>
+      <header class="toolbar view-toolbar">
+        <h1 id="compare-title">Сравнение поставщиков</h1>
+        <div class="button-row">
+          <label class="check"><input type="checkbox" id="differences"> Только различия</label>
+          <button class="button" type="button" data-export="csv" disabled>Экспорт CSV</button>
+          <button class="button" type="button" data-export="xlsx" hidden disabled>Экспорт Excel</button>
+          <button class="button" type="button" data-export="handoff" hidden disabled>Пакет закупщику</button>
+        </div>
+      </header>
+      <p id="compare-error" class="message error" role="alert" hidden></p>
+      <div class="compare-controls">
+        <div id="comparison-shortlist" class="shortlist" aria-label="Поставщики в сравнении"></div>
+        <button type="button" class="button small" id="picker-toggle" popovertarget="picker">＋ Добавить поставщика</button>
+        <div class="popover" id="picker" popover>
+          <label class="sr-only" for="picker-search">Найти поставщика в выдаче</label>
+          <input id="picker-search" type="search" placeholder="Название поставщика">
+          <div id="picker-results" class="picker-results"></div>
+        </div>
+      </div>
+      <div id="comparison" class="comparison"></div>
+    </section>
+
+    <section id="quotes-view" class="view" aria-labelledby="quotes-title" hidden>
+      <header class="toolbar view-toolbar">
+        <h1 id="quotes-title">Анализ прайсов</h1>
+        <span id="quote-format" class="muted">CSV (UTF-8 / Windows-1251)</span>
+        <button type="button" id="quote-export" class="button" disabled>Экспорт расчёта CSV</button>
+      </header>
+      <form id="quote-form" class="upload-form">
+        <div id="dropzone" class="dropzone">
+          <button type="button" id="file-picker" class="file-picker" aria-describedby="upload-limits">
+            <span class="upload-icon" aria-hidden="true">↑</span>
+            <span><strong>Перетащите прайсы или выберите файлы</strong><small id="upload-limits">До 10 файлов, суммарно до 8 МБ</small></span>
+          </button>
+          <input id="quote-files" type="file" accept=".csv,.xlsx" multiple hidden>
+          <div class="button-row">
+            <button type="button" id="quote-example" class="button">Загрузить тестовый набор (3 прайса)</button>
+            <button type="button" id="quote-packaging-example" class="button">Демо закупки упаковки</button>
+            <button type="button" id="quote-order-terms-example" class="button">Демо кратности и минимума</button>
+            <button type="button" class="text-button" popovertarget="upload-help">Требуемые колонки</button>
+            <div class="popover" id="upload-help" popover>
+              <h2>Требуемые колонки</h2>
+              <p>Укажите «Товар» и «Цена». Добавьте «Ед. изм.», «Кол-во», «Доставка» и «Поставщик», если эти данные есть.</p>
+              <p>Без корзины покупателя в расчёт входят все строки прайсов, а пустое количество считается равным единице.</p>
+              <p>Используйте одинаковые названия, объёмы и единицы для одного товара. Укажите одну стоимость отгрузки на поставщика. Для бесплатной доставки введите 0. Если цена доставки неизвестна, сервис покажет цены по позициям и рассчитает порог доставки, когда есть с чем сравнить полную корзину.</p>
+              <p>Для расчёта с условиями заказа задайте корзину и добавьте колонки «Кратность», «Минимум заказа» и «Бесплатная доставка от». Кратность указывайте в единицах товара. Минимум, доставку и порог указывайте в рублях на поставщика. «Цена» — за единицу, «Кол-во» — объём, на который дано КП. Для прайса без привязки к объёму оставьте «Кол-во» пустым.</p>
+              <p>Для CSV в кодировке Windows-1251 используйте точку с запятой.</p>
+            </div>
+          </div>
+        </div>
+        <details class="basket-input">
+          <summary>Задать корзину покупателя</summary>
+          <label class="field">Товар, единица и количество<textarea id="quote-basket" rows="4" maxlength="10000" spellcheck="false" placeholder="Коробка для пиццы 300 × 300 × 40 мм;шт;1000"></textarea></label>
+          <p class="muted">Вставьте три столбца из Excel или разделите их точкой с запятой. В прайсах используйте те же названия и единицы.</p>
+        </details>
+        <div class="upload-selection" id="upload-selection" hidden>
+          <p id="file-list" role="status"></p>
+          <button type="submit" id="quote-submit" class="button primary">Рассчитать корзину</button>
+        </div>
+      </form>
+      <p id="quote-status" class="message" role="status" hidden></p>
+      <div id="quote-result"></div>
+    </section>
+  </main>
+
+  <div id="score-popover" class="popover" popover></div>
+  <dialog id="detail-dialog" class="drawer" aria-labelledby="detail-title" closedby="any"></dialog>
+  <dialog id="pipeline-dialog" class="drawer" aria-labelledby="pipeline-title" closedby="any">
+    <header class="dialog-heading"><h2 id="pipeline-title">Как работает Scout</h2><form method="dialog"><button class="button small">Закрыть</button></form></header>
+    <div class="dialog-body pipeline">
+      <ol>
+        <li><h3>Поиск</h3><p>Основная выдача берётся из каталога Scout. Поиск по карте и добавление с сайта доступны отдельно. Результаты карты требуют проверки.</p></li>
+        <li><h3>Источники и проверка</h3><p>Часть сайта читается фоновым сборщиком. Scout также извлекает контакты и условия из вставленного текста по правилам. Ссылка помогает сверить конкретное поле, а расхождения остаются открытыми вопросами.</p></li>
+        <li><h3>Очередность контактов</h3><p>Формула учитывает соответствие запросу, коммерческие сведения, документы, логистику и контакты. В таблице можно открыть вес каждого критерия. Полнота показывает долю заполненных полей.</p></li>
+        <li><h3>Сравнение и расчёт</h3><p>Публичная витрина даёт ориентир. Калькулятор включает доставку, когда её цена указана в файле. При неизвестной доставке итог остаётся неполным. Расчёт и черновик КП работают по правилам без языковой модели.</p></li>
+      </ol>
+    </div>
+  </dialog>
+
+  <dialog id="source-dialog" class="drawer" aria-labelledby="source-title">
+    <header class="dialog-heading"><h2 id="source-title">Добавить поставщика</h2><form method="dialog"><button class="button small">Закрыть</button></form></header>
+    <div class="dialog-body">
+      <div class="mode-switch" aria-label="Источник">
+        <button type="button" data-mode="site" aria-pressed="true">Страница поставщика</button>
+        <button type="button" data-mode="osm" aria-pressed="false">Базы на карте</button>
+        <button type="button" data-mode="web" aria-pressed="false" hidden>Веб-поиск</button>
+      </div>
+      <form id="source-form">
+        <p id="manual-search" class="muted" hidden><a id="manual-search-link" target="_blank" rel="noopener noreferrer">Открыть товарный запрос в Яндексе</a>. Найдите официальный сайт поставщика и вставьте ссылку и нужный фрагмент страницы ниже.</p>
+        <label class="field">Ссылка на источник<input id="source-url" type="url" name="url" placeholder="https://…" required></label>
+        <label class="field">Название компании<input name="name" maxlength="100"></label>
+        <label class="field">Текст со страницы<textarea name="text" rows="6" minlength="20" maxlength="40000" placeholder="Вставьте контакты, условия доставки или фрагмент описания." required></textarea></label>
+        <button type="submit" id="source-submit" class="button primary">Разобрать и добавить</button>
+      </form>
+      <form id="osm-form" hidden>
+        <label class="field">Город<select id="osm-city" name="city" required></select></label>
+        <label class="field">Товар или специализация<input name="query" maxlength="120" placeholder="Например, мясо или кофе"></label>
+        <button type="submit" id="osm-submit" class="button primary">Найти в OpenStreetMap</button>
+      </form>
+      <form id="web-search-form" hidden>
+        <label class="field">Товар<input name="query" maxlength="200" required></label>
+        <label class="field">Регион<select id="web-search-region" name="region"></select></label>
+        <p class="muted">Товар и регион передаются Tavily. Откройте найденные ссылки и проверьте ассортимент и доставку.</p>
+        <button type="submit" id="web-search-submit" class="button primary">Найти сайты</button>
+      </form>
+      <p class="message" id="source-status" role="status" hidden></p>
+      <div id="osm-results" class="osm-results"></div>
+      <div id="web-search-results" class="osm-results" hidden></div>
+    </div>
+  </dialog>
+
+  <dialog id="rfq-dialog" aria-labelledby="rfq-title">
+    <header class="dialog-heading"><div><h2 id="rfq-title">Запрос КП</h2><p class="muted" id="rfq-supplier"></p></div><form method="dialog"><button class="button small">Закрыть</button></form></header>
+    <div class="dialog-body">
+      <form id="rfq-form">
+        <fieldset class="mode-switch">
+          <legend class="sr-only">Канал связи</legend>
+          <label><input type="radio" name="channel" value="Email" checked> Email</label>
+          <label><input type="radio" name="channel" value="Telegram / WhatsApp"> WhatsApp / Telegram</label>
+        </fieldset>
+        <p id="rfq-recipient"></p>
+        <div class="rfq-fields">
+          <label class="field">Подпись<input name="buyer" value="Команда закупок" maxlength="100"></label>
+          <label class="field">План закупок<input name="volume" maxlength="300" placeholder="Например, тестовая партия 40 кг"></label>
+        </div>
+        <details id="rfq-brief">
+          <summary>Спецификация для поставщиков этого запроса</summary>
+          <label class="field">Обязательные требования<textarea name="required_specs" rows="2" maxlength="700" placeholder="Например, сыр без заменителя молочного жира"></textarea></label>
+          <label class="field">Предпочтения<textarea name="preferred_specs" rows="2" maxlength="500" placeholder="Например, фасовка по 2 кг"></textarea></label>
+          <label class="field">Доставить до<input type="date" name="delivery_by"></label>
+        </details>
+        <button type="submit" class="button" id="rfq-submit">Обновить черновик</button>
+      </form>
+      <label class="field rfq-text">Черновик<textarea id="rfq-message" rows="9"></textarea></label>
+      <div class="button-row">
+        <button type="button" id="rfq-copy" class="button primary" disabled>Скопировать текст</button>
+        <button type="button" id="rfq-mark" class="button">Отметить «Запросили КП»</button>
+      </div>
+      <p class="message" id="rfq-status" role="status" hidden></p>
+    </div>
+  </dialog>
+</body>
+</html>

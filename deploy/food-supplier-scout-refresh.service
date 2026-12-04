@@ -1,0 +1,9 @@
+[Unit]
+Description=Refresh the Food Supplier Scout public catalog
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/food-supplier-scout
+ExecStart=/usr/bin/python3 -m src.public_catalog
+TimeoutStartSec=3min
+UMask=0077
